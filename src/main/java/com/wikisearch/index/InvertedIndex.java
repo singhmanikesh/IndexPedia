@@ -66,22 +66,42 @@ public class InvertedIndex {
      */
     public Set<Integer> search(String query) {
         String[] tokens = query.toLowerCase().split("\\W+");
-        Set<Integer> results = new HashSet<>();
-
+        List<String> terms = new ArrayList<>();
         for (String token : tokens) {
-            if (token.isBlank() || STOPWORDS.contains(token)) continue;
+            if (!token.isBlank() && !STOPWORDS.contains(token)) {
+                terms.add(token);
+            }
+        }
 
-            Map<Integer, List<Integer>> postings = index.get(token);
-            if (postings != null) {
-                if (results.isEmpty()) {
-                    results.addAll(postings.keySet()); // first term
-                } else {
-                    results.retainAll(postings.keySet()); // intersection
+        if (terms.isEmpty()) return Collections.emptySet();
+
+        // Step 1: Candidate documents containing the first term
+        Map<Integer, List<Integer>> firstTermPostings = index.get(terms.get(0));
+        if (firstTermPostings == null) return Collections.emptySet();
+        Set<Integer> candidateDocs = new HashSet<>(firstTermPostings.keySet());
+
+        // Step 2: Check each candidate for phrase match
+        Set<Integer> phraseDocs = new HashSet<>();
+        for (Integer docId : candidateDocs) {
+            List<Integer> positions = firstTermPostings.get(docId);
+            for (int pos : positions) {
+                boolean match = true;
+                for (int i = 1; i < terms.size(); i++) {
+                    List<Integer> nextPositions = index.get(terms.get(i)).getOrDefault(docId, Collections.emptyList());
+                    if (!nextPositions.contains(pos + i)) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    phraseDocs.add(docId);
+                    break; // one match is enough
                 }
             }
         }
-        return results;
+        return phraseDocs;
     }
+
 
     /**
      * Get the title of a document by ID.
